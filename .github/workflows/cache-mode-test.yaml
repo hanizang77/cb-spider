@@ -1,0 +1,30 @@
+# Temporary: compare GHA cache export mode=max vs mode=min. No image push.
+name: Cache mode test
+
+on:
+  push:
+    branches:
+      - 261218-cache-mode-test
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [max, min]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+      - uses: docker/setup-buildx-action@v4
+      - name: Build (mode=${{ matrix.mode }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=${{ matrix.mode }}
+          cache-to: type=gha,scope=${{ matrix.mode }},mode=${{ matrix.mode }}
