@@ -1,0 +1,357 @@
+# Temporary: compare the current build (base, mode=min) with an added Go build cache (gocache).
+# Six stages run one after another. "deps" stages bump klauspost/compress (go.sum changes);
+# "code" stages change one Go file only. No image push.
+name: Go build cache matrix test
+
+on:
+  push:
+    branches:
+      - 261222-go-cache-matrix
+
+jobs:
+
+  s1:
+    name: s1 deps (v1.20.3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, gocache]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Apply stage change (deps)
+        run: |
+          cp test-deps/v1.20.3/go.mod test-deps/v1.20.3/go.sum .
+          echo '// stage s1' >> cloud-control-manager/cloud-driver/drivers/aws/resources/VMHandler.go
+          sha256sum go.sum
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - uses: docker/setup-buildx-action@v4
+        id: setup-buildx
+
+      - name: Cache Go build
+        id: cache
+        if: matrix.variant == 'gocache'
+        uses: actions/cache@v6
+        with:
+          path: |
+            go-build-cache
+            go-mod-cache
+          key: go-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-
+
+      - name: Inject Go build cache into BuildKit
+        if: matrix.variant == 'gocache'
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.setup-buildx.outputs.name }}
+          cache-map: |
+            {
+              "go-build-cache": "/root/.cache/go-build",
+              "go-mod-cache": "/go/pkg/mod"
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+
+      - name: Build (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ${{ matrix.variant == 'gocache' && './Dockerfile.gocache' || './Dockerfile' }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=matrix-${{ matrix.variant }}
+          cache-to: type=gha,scope=matrix-${{ matrix.variant }},mode=min
+
+  s2:
+    name: s2 code (v1.20.3)
+    runs-on: ubuntu-latest
+    needs: s1
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, gocache]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Apply stage change (code)
+        run: |
+          cp test-deps/v1.20.3/go.mod test-deps/v1.20.3/go.sum .
+          echo '// stage s2' >> cloud-control-manager/cloud-driver/drivers/aws/resources/VMHandler.go
+          sha256sum go.sum
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - uses: docker/setup-buildx-action@v4
+        id: setup-buildx
+
+      - name: Cache Go build
+        id: cache
+        if: matrix.variant == 'gocache'
+        uses: actions/cache@v6
+        with:
+          path: |
+            go-build-cache
+            go-mod-cache
+          key: go-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-
+
+      - name: Inject Go build cache into BuildKit
+        if: matrix.variant == 'gocache'
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.setup-buildx.outputs.name }}
+          cache-map: |
+            {
+              "go-build-cache": "/root/.cache/go-build",
+              "go-mod-cache": "/go/pkg/mod"
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+
+      - name: Build (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ${{ matrix.variant == 'gocache' && './Dockerfile.gocache' || './Dockerfile' }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=matrix-${{ matrix.variant }}
+          cache-to: type=gha,scope=matrix-${{ matrix.variant }},mode=min
+
+  s3:
+    name: s3 deps (v1.20.4)
+    runs-on: ubuntu-latest
+    needs: s2
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, gocache]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Apply stage change (deps)
+        run: |
+          cp test-deps/v1.20.4/go.mod test-deps/v1.20.4/go.sum .
+          echo '// stage s3' >> cloud-control-manager/cloud-driver/drivers/aws/resources/VMHandler.go
+          sha256sum go.sum
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - uses: docker/setup-buildx-action@v4
+        id: setup-buildx
+
+      - name: Cache Go build
+        id: cache
+        if: matrix.variant == 'gocache'
+        uses: actions/cache@v6
+        with:
+          path: |
+            go-build-cache
+            go-mod-cache
+          key: go-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-
+
+      - name: Inject Go build cache into BuildKit
+        if: matrix.variant == 'gocache'
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.setup-buildx.outputs.name }}
+          cache-map: |
+            {
+              "go-build-cache": "/root/.cache/go-build",
+              "go-mod-cache": "/go/pkg/mod"
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+
+      - name: Build (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ${{ matrix.variant == 'gocache' && './Dockerfile.gocache' || './Dockerfile' }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=matrix-${{ matrix.variant }}
+          cache-to: type=gha,scope=matrix-${{ matrix.variant }},mode=min
+
+  s4:
+    name: s4 code (v1.20.4)
+    runs-on: ubuntu-latest
+    needs: s3
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, gocache]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Apply stage change (code)
+        run: |
+          cp test-deps/v1.20.4/go.mod test-deps/v1.20.4/go.sum .
+          echo '// stage s4' >> cloud-control-manager/cloud-driver/drivers/aws/resources/VMHandler.go
+          sha256sum go.sum
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - uses: docker/setup-buildx-action@v4
+        id: setup-buildx
+
+      - name: Cache Go build
+        id: cache
+        if: matrix.variant == 'gocache'
+        uses: actions/cache@v6
+        with:
+          path: |
+            go-build-cache
+            go-mod-cache
+          key: go-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-
+
+      - name: Inject Go build cache into BuildKit
+        if: matrix.variant == 'gocache'
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.setup-buildx.outputs.name }}
+          cache-map: |
+            {
+              "go-build-cache": "/root/.cache/go-build",
+              "go-mod-cache": "/go/pkg/mod"
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+
+      - name: Build (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ${{ matrix.variant == 'gocache' && './Dockerfile.gocache' || './Dockerfile' }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=matrix-${{ matrix.variant }}
+          cache-to: type=gha,scope=matrix-${{ matrix.variant }},mode=min
+
+  s5:
+    name: s5 deps (v1.20.5)
+    runs-on: ubuntu-latest
+    needs: s4
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, gocache]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Apply stage change (deps)
+        run: |
+          cp test-deps/v1.20.5/go.mod test-deps/v1.20.5/go.sum .
+          echo '// stage s5' >> cloud-control-manager/cloud-driver/drivers/aws/resources/VMHandler.go
+          sha256sum go.sum
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - uses: docker/setup-buildx-action@v4
+        id: setup-buildx
+
+      - name: Cache Go build
+        id: cache
+        if: matrix.variant == 'gocache'
+        uses: actions/cache@v6
+        with:
+          path: |
+            go-build-cache
+            go-mod-cache
+          key: go-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-
+
+      - name: Inject Go build cache into BuildKit
+        if: matrix.variant == 'gocache'
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.setup-buildx.outputs.name }}
+          cache-map: |
+            {
+              "go-build-cache": "/root/.cache/go-build",
+              "go-mod-cache": "/go/pkg/mod"
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+
+      - name: Build (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ${{ matrix.variant == 'gocache' && './Dockerfile.gocache' || './Dockerfile' }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=matrix-${{ matrix.variant }}
+          cache-to: type=gha,scope=matrix-${{ matrix.variant }},mode=min
+
+  s6:
+    name: s6 code (v1.20.5)
+    runs-on: ubuntu-latest
+    needs: s5
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, gocache]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Apply stage change (code)
+        run: |
+          cp test-deps/v1.20.5/go.mod test-deps/v1.20.5/go.sum .
+          echo '// stage s6' >> cloud-control-manager/cloud-driver/drivers/aws/resources/VMHandler.go
+          sha256sum go.sum
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - uses: docker/setup-buildx-action@v4
+        id: setup-buildx
+
+      - name: Cache Go build
+        id: cache
+        if: matrix.variant == 'gocache'
+        uses: actions/cache@v6
+        with:
+          path: |
+            go-build-cache
+            go-mod-cache
+          key: go-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-
+
+      - name: Inject Go build cache into BuildKit
+        if: matrix.variant == 'gocache'
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.setup-buildx.outputs.name }}
+          cache-map: |
+            {
+              "go-build-cache": "/root/.cache/go-build",
+              "go-mod-cache": "/go/pkg/mod"
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+
+      - name: Build (${{ matrix.variant }})
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ${{ matrix.variant == 'gocache' && './Dockerfile.gocache' || './Dockerfile' }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha,scope=matrix-${{ matrix.variant }}
+          cache-to: type=gha,scope=matrix-${{ matrix.variant }},mode=min
